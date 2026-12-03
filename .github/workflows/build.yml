@@ -15,7 +15,7 @@ jobs:
             args: --win
             artifact: windows-installer
           - os: macos-latest
-            args: --mac
+            args: --mac --universal --universal
             artifact: mac-dmg
     runs-on: ${{ matrix.os }}
     steps:

@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "Preview ad creatives across Meta, TikTok, Snapchat, Google, Bing, Pinterest and LinkedIn.",
   "main": "main.js",
-  "author": "You",
+  "author": "Anna Sinitsyna",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
@@ -15,7 +15,7 @@
     "electron-builder": "^25.0.0"
   },
   "build": {
-    "appId": "com.example.adpreviewbench",
+    "appId": "com.annasinitsyna.adpreviewbench",
     "productName": "Ad Preview Bench",
     "files": ["main.js", "preload.js", "index.html", "icon.png", "fonts/**/*"],
     "directories": { "buildResources": "build" },
