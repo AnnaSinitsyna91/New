@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ad Preview Bench</title>
+<style>
+@font-face{font-family:'Hanken Grotesk';font-weight:300;font-style:normal;font-display:swap;src:url(fonts/hanken-grotesk-latin-300-normal.woff2) format('woff2')}
+@font-face{font-family:'Hanken Grotesk';font-weight:400;font-style:normal;font-display:swap;src:url(fonts/hanken-grotesk-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Hanken Grotesk';font-weight:500;font-style:normal;font-display:swap;src:url(fonts/hanken-grotesk-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Hanken Grotesk';font-weight:600;font-style:normal;font-display:swap;src:url(fonts/hanken-grotesk-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'DM Mono';font-weight:400;font-style:normal;font-display:swap;src:url(fonts/dm-mono-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'DM Mono';font-weight:500;font-style:normal;font-display:swap;src:url(fonts/dm-mono-latin-500-normal.woff2) format('woff2')}
+/* Layout idea: left control rail (creative, copy, platform), centre stage with device mock, right spec + check ledger. */
+:root{
+  --bg:#e6e6e6; --panel:#f7f7f7; --ink:#1c1c1c; --muted:#6f6f6f; --line:rgba(0,0,0,.08);
+  --accent:#ec3f78; --accent-ink:#ffffff; --pass:#17803d; --warn:#b36b00; --fail:#c42b2b; --safe:#1f6fe0;
+  --stage:#c4c4c4;--field:#ffffff; --mono:'DM Mono',ui-monospace,Menlo,monospace; --sans:'Hanken Grotesk',system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121212; --panel:#1e1e1e; --ink:#efefef; --muted:#a0a0a0; --line:rgba(255,255,255,.1);
+  --accent:#ff7aa2; --accent-ink:#17110f; --pass:#4cc27a; --warn:#e0a13a; --fail:#ff7a7a; --safe:#6aa6ff; --stage:#0b0b0b;--field:#2a2a2a; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#121212; --panel:#1e1e1e; --ink:#efefef; --muted:#a0a0a0; --line:rgba(255,255,255,.1);
+  --accent:#ff7aa2; --accent-ink:#17110f; --pass:#4cc27a; --warn:#e0a13a; --fail:#ff7a7a; --safe:#6aa6ff; --stage:#0b0b0b;--field:#2a2a2a; color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.45}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{margin:0;font-size:17px;font-weight:800;letter-spacing:-.01em}
+header span{color:var(--muted);font-size:12px}
+.app{display:grid;grid-template-columns:300px minmax(0,1fr) 320px;gap:16px;padding:16px 20px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.card h2{margin:0;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600}
+label .row{display:flex;justify-content:space-between;gap:8px}
+.count{font-family:var(--mono);font-weight:400;color:var(--muted)}
+.count.over{color:var(--fail);font-weight:500}
+input[type=text],select,textarea{width:100%;padding:8px 9px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
+textarea{resize:vertical;min-height:58px}
+.drop{border:1.5px dashed var(--line);border-radius:9px;padding:16px;text-align:center;cursor:pointer;color:var(--muted);background:var(--bg)}
+.drop.over{border-color:var(--accent);color:var(--ink)}
+.drop strong{display:block;color:var(--ink)}
+.file{font-family:var(--mono);font-size:11px;color:var(--muted);word-break:break-all}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:6px 10px;cursor:pointer;font-weight:600;font-size:12px}
+.btn:hover{border-color:var(--ink)}
+.plat{display:flex;flex-wrap:wrap;gap:6px}
+.plat button{flex:1 1 auto;padding:7px 10px;border-radius:7px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:700}
+.plat button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pl-list{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto}
+.pl-list .grp{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:8px 0 2px;font-weight:700}
+.pl-list button{display:flex;justify-content:space-between;gap:8px;align-items:center;text-align:left;padding:7px 9px;border:1px solid transparent;border-radius:7px;background:transparent;cursor:pointer}
+.pl-list button:hover{background:var(--bg)}
+.pl-list button[aria-pressed=true]{border-color:var(--accent);background:var(--bg)}
+.pl-list small{font-family:var(--mono);color:var(--muted);font-size:11px;white-space:nowrap}
+.toolbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:12px}
+.toolbar label{flex-direction:row;align-items:center;gap:6px;font-weight:600}
+.toolbar select{width:auto;padding:5px 8px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg button{border:0;background:var(--bg);padding:5px 10px;cursor:pointer;font-weight:600;font-size:12px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.stage{background:var(--stage);border-radius:10px;padding:24px 16px;display:flex;justify-content:center;align-items:flex-start;min-height:560px;overflow:auto}
+.stage-title{font-family:var(--mono);font-size:12px;color:var(--muted)}
+/* creative canvas */
+.cv{position:relative;width:100%;background:#222;overflow:hidden;container-type:inline-size}
+.cv .media{position:absolute;inset:0;width:100%;height:100%}
+.ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#fff;text-align:center;
+  background:repeating-linear-gradient(135deg,#3b4352 0 14px,#343b49 14px 28px);font-family:var(--mono)}
+.ph b{font-size:max(9px,4.2cqw);font-weight:500}.ph i{font-size:max(8px,3cqw);font-style:normal;opacity:.7}
+.sz{position:absolute;inset:0;pointer-events:none}
+.sz .shade{position:absolute;background:rgba(31,111,224,.28);border:0 dashed #8fb8ff}
+.sz .shade.t{top:0;left:0;right:0;border-bottom-width:1.5px}
+.sz .shade.b{bottom:0;left:0;right:0;border-top-width:1.5px}
+.sz .shade.l{left:0;top:0;bottom:0;border-right-width:1.5px}
+.sz .shade.r{right:0;top:0;bottom:0;border-left-width:1.5px}
+.sz .tag{position:absolute;left:50%;transform:translateX(-50%);font:500 max(8px,2.6cqw) var(--mono);color:#fff;background:rgba(0,0,0,.55);padding:1px 6px;border-radius:99px;white-space:nowrap}
+/* mock UI (neutral, unbranded) */
+.dev{background:#fff;color:#111;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.18);overflow:hidden;font-family:system-ui,sans-serif;font-size:13px}
+.dev.feed{width:340px}.dev.full{width:270px;border-radius:26px;border:6px solid #0d0d0f;background:#000}
+.dev.card{width:340px}.dev.bare{background:none;box-shadow:none;border-radius:0;overflow:visible}
+.f-head{display:flex;align-items:center;gap:8px;padding:10px 12px}
+.av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#9aa4b5,#6c7689);flex:none}
+.f-head b{display:block;font-size:13px}.f-head small{color:#667;font-size:11px}
+.f-text{padding:0 12px 10px;white-space:pre-wrap;word-break:break-word}
+.f-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:#f1f2f5}
+.f-foot b{display:block;font-size:13px;line-height:1.25}.f-foot small{color:#667;font-size:11px;display:block}
+.cta{background:#e4e6eb;color:#111;border:0;border-radius:6px;padding:7px 12px;font-weight:700;font-size:12px;white-space:nowrap}
+.ov{position:absolute;inset:0;color:#fff;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.ov .top{position:absolute;top:3cqw;left:4cqw;right:4cqw}
+.ov .prog{height:.7cqw;background:rgba(255,255,255,.35);border-radius:9px;margin-bottom:2.4cqw;overflow:hidden}.ov .prog i{display:block;width:40%;height:100%;background:#fff}
+.ov .who{display:flex;align-items:center;gap:2.4cqw;font-size:3.6cqw;font-weight:700}
+.ov .who .av{width:8cqw;height:8cqw}
+.ov .who small{display:block;font-weight:400;opacity:.85;font-size:2.8cqw}
+.ov .bot{position:absolute;left:4cqw;right:4cqw;bottom:4cqw;display:flex;flex-direction:column;gap:2.4cqw;font-size:3.5cqw}
+.ov .bot .pill{align-self:center;background:#fff;color:#111;text-shadow:none;border-radius:99px;padding:2cqw 6cqw;font-weight:800}
+.ov .bot .bar{background:#fff;color:#111;text-shadow:none;border-radius:2cqw;padding:2.6cqw;text-align:center;font-weight:800}
+.ov .side{position:absolute;right:3cqw;bottom:32cqw;display:flex;flex-direction:column;gap:4cqw;align-items:center}
+.ov .side i{width:9cqw;height:9cqw;border-radius:50%;background:rgba(255,255,255,.85);display:block}
+.ov .cap{font-weight:400;opacity:.95;max-width:78%;word-break:break-word}
+.adbadge{position:absolute;top:0;right:0;background:#fff;color:#444;font:700 9px system-ui;padding:1px 4px;border-bottom-left-radius:4px;border:1px solid #bbb;z-index:2}
+.nat{padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.nat b{font-size:15px;line-height:1.25;color:#1a0dab}.nat small{color:#555}
+.nat .url{color:#188038;font-size:12px}
+.iph{width:300px;flex:none;padding:9px;background:#0d0d0f;border-radius:48px;box-shadow:inset 0 0 0 2px #3a3a3e,0 12px 34px rgba(0,0,0,.3)}
+.scr{position:relative;aspect-ratio:414/896;border-radius:40px;overflow:hidden;background:#fff;container-type:inline-size}
+.scr.dk{background:#000}
+.notch{position:absolute;top:0;left:50%;transform:translateX(-50%);width:50.5cqw;height:7.2cqw;background:#0d0d0f;border-radius:0 0 5cqw 5cqw;z-index:6}
+.sb{position:absolute;top:0;left:0;right:0;height:9cqw;display:flex;align-items:center;justify-content:space-between;padding:0 8cqw 0 9cqw;font:600 3.6cqw system-ui,sans-serif;z-index:5;color:#111;pointer-events:none}
+.scr.dk .sb{color:#fff}
+.sbi{display:flex;gap:1.2cqw}.sbi i{width:3.4cqw;height:2.2cqw;border-radius:.6cqw;background:currentColor;display:block}.sbi i:last-child{width:5.4cqw}
+.pc{position:absolute;inset:0;overflow:hidden;padding-top:10cqw;font-size:12px}
+.pc.full{padding:0;display:flex;align-items:center;background:#000}
+.hb{position:absolute;bottom:1.8cqw;left:50%;transform:translateX(-50%);width:35cqw;height:1.3cqw;border-radius:9px;background:#111;z-index:6}
+.scr.dk .hb{background:#fff}
+.iph{position:relative}
+.scr.c-island .notch{width:28cqw;height:8cqw;top:2.5cqw;border-radius:99px}
+.scr.c-punch .notch{width:4.6cqw;height:4.6cqw;top:2.6cqw;border-radius:50%}
+.scr.c-home .notch{display:none}
+.scr.c-home .sb{height:6cqw;font-size:3.2cqw}
+.scr.c-home .pc:not(.full){padding-top:6cqw}
+.scr.c-home .hb{display:none}
+.scr.c-punch .hb{width:26cqw}
+.hbtn{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);width:36px;height:36px;border-radius:50%;border:2px solid #3a3a3e}
+.iph .dev{width:100%!important;border-radius:0;box-shadow:none;border:0;background:#fff}
+.iph .pc.full .dev{background:none}
+.iph .dev.bare{background:none}
+.iph .pc.full .cv{width:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px;width:100%;align-items:end}
+.grid figure{margin:0;display:flex;flex-direction:column;gap:6px}
+.grid figcaption{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.grid .cv{box-shadow:0 4px 14px rgba(0,0,0,.2)}
+/* ledger */
+.spec{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:12px}
+.spec dt{color:var(--muted)}.spec dd{margin:0;font-family:var(--mono);font-size:12px}
+.chk{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.chk li{display:grid;grid-template-columns:18px 1fr;gap:8px;font-size:12px}
+.chk .dot{width:10px;height:10px;border-radius:50%;margin-top:4px}
+.chk .pass .dot{background:var(--pass)}.chk .warn .dot{background:var(--warn);border-radius:2px;transform:rotate(45deg)}.chk .fail .dot{background:var(--fail);border-radius:2px}
+.chk b{display:block}.chk span{color:var(--muted)}
+.note{font-size:12px;color:var(--muted);border-left:3px solid var(--line);padding-left:9px}
+.verify{color:var(--warn)}
+footer{padding:4px 20px 28px;color:var(--muted);font-size:12px}
+footer a{color:var(--ink)}
+/* skin: soft grey canvas, squircle cards, gradient blobs, light grotesk */
+body{letter-spacing:-.005em}
+.app{gap:18px;padding:18px 28px 24px}
+header{background:transparent;border:0;padding:28px 28px 8px;align-items:flex-end}
+header h1{font-size:44px;font-weight:300;letter-spacing:-.035em;line-height:1}
+header{gap:16px;flex-wrap:wrap}
+header>span{font-size:12px;margin-left:auto}
+.themebtn{border:0;border-radius:99px;background:var(--field);color:var(--ink);padding:9px 16px;font-weight:500;cursor:pointer}
+.themebtn:hover{outline:2px solid var(--accent)}
+.backdot{width:44px;height:44px;border-radius:50%;background:var(--field);display:grid;place-items:center;font-size:18px;color:var(--ink)}
+.card{border:0;border-radius:34px;padding:22px;gap:14px}
+.card h2{font-size:17px;font-weight:300;letter-spacing:-.01em;text-transform:none;color:var(--ink)}
+label{font-weight:400;color:var(--muted)}
+input[type=text],select,textarea{border:0;background:var(--field);border-radius:18px;padding:11px 14px}
+.drop{position:relative;border:0;border-radius:28px;background:var(--field);text-align:left;padding:18px 64px 18px 18px;min-height:112px;color:var(--muted)}
+.drop strong{font-size:17px;font-weight:300;color:var(--ink);margin-bottom:4px}
+.drop::after{content:'+';position:absolute;top:14px;right:14px;width:38px;height:38px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-size:20px;color:var(--ink)}
+.drop.over{outline:2px solid var(--accent)}
+.seg{border:0;background:var(--field);border-radius:99px;padding:3px}
+.seg button{border-radius:99px;background:transparent;color:var(--ink);padding:6px 12px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.toolbar label{color:var(--ink)}.toolbar select{border-radius:99px;padding:6px 12px}
+.stage{border-radius:28px}
+.ph{background:radial-gradient(circle at 50% 38%,#ffa0bd 0,#f0517f 48%,#f6b84f 100%)}
+.g-pink{background:radial-gradient(circle at 50% 28%,#ff8fb0 0,#f0517f 45%,#de3568 100%);color:#fff}
+.g-pink .plat button{border:0;border-radius:99px;background:rgba(255,255,255,.78);color:#1c1c1c;font-weight:500}
+.g-pink .plat button[aria-pressed=true]{background:#1c1c1c;color:#fff}
+.g-pink .pl-list .grp{color:rgba(255,255,255,.85)}
+.g-pink .pl-list button{color:#fff;border-radius:99px}
+.g-pink .pl-list small{color:rgba(255,255,255,.85)}
+.g-pink .pl-list button:hover{background:rgba(255,255,255,.2)}
+.g-pink .pl-list button[aria-pressed=true]{background:#fff;color:#1c1c1c;border-color:transparent}
+.g-pink .pl-list button[aria-pressed=true] small{color:#6f6f6f}
+.g-sun{color:#242424;background:radial-gradient(60% 45% at 0 0,#dcc6f4 0,rgba(220,198,244,0) 100%),radial-gradient(130% 90% at 40% 42%,#f6dc18 0,#f4d41c 32%,#f6b84f 68%,#f4a46b 100%)}
+.g-sun h2{color:#242424}
+.g-sun .spec dt,.g-sun .chk span,.g-sun .note,.g-sun .score span{color:rgba(0,0,0,.62)}
+.g-sun .spec{background:rgba(255,255,255,.72);border-radius:22px;padding:14px 16px}
+.g-sun .note{border-left-color:rgba(0,0,0,.25)}
+.g-sun .verify{color:#7a3d00}
+.score b{display:block;font-size:64px;font-weight:300;letter-spacing:-.04em;line-height:1}
+.score span{font-size:13px}
+footer{padding:4px 28px 32px}
+/* desktop shell */
+.desk header{-webkit-app-region:drag}
+.desk header button,.desk header a{-webkit-app-region:no-drag}
+.desk.darwin header{padding-left:96px}
+.desk{user-select:none}.desk input,.desk textarea{user-select:text}
+@media(max-width:1100px){.app{grid-template-columns:280px minmax(0,1fr)}.app>.ledger{grid-column:1/-1}}
+@media(max-width:720px){.app{grid-template-columns:minmax(0,1fr);padding:12px 16px}.stage{padding:16px 8px}.dev.feed,.dev.card{width:100%;max-width:340px}}
+@media(prefers-reduced-motion:no-preference){.drop,.btn{transition:border-color .15s}}
+</style>
+</head>
+<body>
+<header>
+  <div style="display:flex;align-items:center;gap:16px"><span class="backdot" aria-hidden="true">←</span><h1>Ad preview</h1></div>
+  <span>Meta · TikTok · Snapchat · Google · Bing · Pinterest · LinkedIn &nbsp;|&nbsp; iPhone 11 Pro Max preview &nbsp;|&nbsp; specs reviewed Dec 2026</span>
+  <button class="themebtn" id="theme" type="button" aria-pressed="false">Dark mode</button>
+</header>
+
+<main class="app">
+  <section class="card" aria-label="Controls">
+    <h2>Creative</h2>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload creative">
+      <strong>Drop image or video</strong>
+      JPG, PNG, GIF, MP4, MOV. Stays in your browser.
+      <input id="file" type="file" accept="image/*,video/*" hidden>
+    </div>
+    <div class="file" id="fileinfo">No file yet. Showing a size placeholder.</div>
+
+    <h2>Copy</h2>
+    <label>Brand name <input type="text" id="brand" value="Northfield Coffee"></label>
+    <label><span class="row">Primary text <span class="count" data-for="primary"></span></span>
+      <textarea id="primary">Small-batch roasts, shipped the day they're ground. First bag ships free.</textarea></label>
+    <label><span class="row">Headline <span class="count" data-for="headline"></span></span>
+      <input type="text" id="headline" value="Fresh coffee, delivered"></label>
+    <label><span class="row">Description <span class="count" data-for="description"></span></span>
+      <input type="text" id="description" value="Free shipping on your first order."></label>
+    <label>Call to action
+      <select id="cta"><option>Shop Now</option><option>Learn More</option><option>Sign Up</option><option>Download</option><option>Book Now</option><option>Get Offer</option></select></label>
+  </section>
+
+  <section style="display:flex;flex-direction:column;gap:12px;min-width:0">
+    <div class="card g-pink">
+      <div class="plat" id="plats" role="group" aria-label="Platform"></div>
+      <div class="pl-list" id="pllist"></div>
+    </div>
+    <div class="card">
+      <div class="toolbar">
+        <span class="stage-title" id="stagetitle"></span>
+        <span class="seg" role="group" aria-label="View"><button id="vOne" aria-pressed="true">This placement</button><button id="vAll" aria-pressed="false">All sizes</button></span>
+        <label><input type="checkbox" id="safe" checked> Safe zones</label>
+        <label>Phone <select id="dev"></select></label>
+        <label>Fit <select id="fit"><option value="cover">Crop to fill</option><option value="contain">Letterbox</option></select></label>
+      </div>
+      <div class="stage" id="stage"></div>
+    </div>
+  </section>
+
+  <aside class="card ledger g-sun" aria-label="Specs and checks">
+    <div class="score"><b id="score">–</b><span id="scoreLbl">Upload a creative to run checks</span></div>
+    <h2>Placement spec</h2>
+    <dl class="spec" id="spec"></dl>
+    <div class="note" id="pnote"></div>
+    <h2>Your file</h2>
+    <ul class="chk" id="checks"></ul>
+  </aside>
+</main>
+<footer>
+  Mock interfaces are generic, not platform replicas. Safe-zone numbers come from each platform's published guidance where it gives them; anything marked "verify" is an estimate to confirm in the ad manager.
+  Official references:
+  <a href="https://www.facebook.com/business/ads-guide">Meta Ads Guide</a>,
+  <a href="https://ads.tiktok.com/help/article?aid=10002742">TikTok In-Feed specs</a>,
+  <a href="https://support.google.com/google-ads/answer/13676244">Google Ads specs</a>,
+  <a href="https://help.ads.microsoft.com/apex/index/22/en/60044">Microsoft multimedia ads</a>,
+  <a href="https://business.pinterest.com/Pinterest-product-specs">Pinterest product specs</a>,
+  <a href="https://business.linkedin.com/advertise/ads/ads-guide/single-image-ads">LinkedIn single image ads</a>.
+</footer>
+
+<script>
+if(window.adApp)document.body.classList.add("desk",window.adApp.platform);
+const PLATFORMS=[
+  {id:'meta',name:'Meta'},{id:'tiktok',name:'TikTok'},{id:'snap',name:'Snapchat'},{id:'google',name:'Google'},{id:'bing',name:'Bing'},{id:'pinterest',name:'Pinterest'},{id:'linkedin',name:'LinkedIn'}];
+
+const L=(primary,headline,description,brand)=>({primary,headline,description,brand});
+const banner=(w,h)=>({id:'g'+w+'x'+h,p:'google',group:'Standard display (max 150 KB)',name:w+'×'+h,w,h,min:[w,h],img:0.15,fmt:'JPG, PNG, GIF',layout:'banner',
+  note:'Classic uploaded display ad. Static or animated image up to 150 KB. Also serve as responsive display from the 1.91:1 and 1:1 assets above.'});
+
+const PL=[
+ // META
+ {id:'m-feed45',p:'meta',name:'Feed 4:5',w:1080,h:1350,min:[600,750],img:30,vid:4096,dur:[1,240],layout:'feed',limits:L(125,40,30),
+  note:'Facebook and Instagram feed. 4:5 takes the most mobile screen height. Meta accepts 1.91:1 to 4:5 in feed; below 4:5 is cropped.'},
+ {id:'m-feed11',p:'meta',name:'Feed 1:1',w:1080,h:1080,min:[600,600],img:30,vid:4096,dur:[1,240],layout:'feed',limits:L(125,40,30),
+  note:'Safe for every placement that accepts square, including carousels and Marketplace.'},
+ {id:'m-story',p:'meta',name:'Stories 9:16',w:1080,h:1920,min:[500,889],img:30,vid:4096,dur:[1,120],layout:'story',safe:{t:250,b:340,l:0,r:0},limits:L(125,40,30),
+  note:'Keep text and logos out of the top 14% and bottom 20%, where the profile row and CTA sit.',verify:'Safe zone percentages follow Meta guidance; confirm in the Ads Manager preview.'},
+ {id:'m-reels',p:'meta',name:'Reels 9:16',w:1080,h:1920,min:[500,889],img:30,vid:4096,dur:[1,90],layout:'reel',safe:{t:269,b:672,l:65,r:65},limits:L(72,40,30),
+  note:'Reels carries more UI: captions, buttons and the CTA take the bottom third. Primary text shows about 72 characters.',verify:'Reels safe zone uses 14% top, 35% bottom, 6% sides. Confirm in Ads Manager.'},
+ {id:'m-link',p:'meta',name:'Link 1.91:1',w:1200,h:628,min:[600,314],img:30,vid:4096,dur:[1,240],layout:'feed',limits:L(125,40,30),
+  note:'Landscape link ad for feed and right column.'},
+ // TIKTOK
+ {id:'t-feed',p:'tiktok',name:'In-Feed 9:16',w:1080,h:1920,min:[540,960],img:0,vid:500,dur:[5,60],layout:'tiktok',safe:{t:160,b:440,l:80,r:80},limits:L(100,0,0,20),
+  note:'Recommended 1080×1920. Caption is 12–100 characters, brand name 2–20. Profile image 98×98, under 50 KB (non-Spark).',verify:'TikTok publishes safe zones as downloadable templates that vary by caption length. These numbers are the standard vertical zone with an anchor.'},
+ {id:'t-top',p:'tiktok',name:'TopView 9:16',w:1080,h:1920,min:[540,960],img:0,vid:500,dur:[5,60],layout:'tiktok',safe:{t:160,b:440,l:80,r:80},limits:L(100,0,0,20),
+  note:'Plays first on app open: a 3-second takeover, then it becomes an in-feed video. Bitrate must be 2,500 kbps or higher. The in-feed zone is stricter, so design to it.',verify:'Download the official TopView safe zone files before finalizing.'},
+ {id:'t-11',p:'tiktok',name:'In-Feed 1:1',w:1080,h:1080,min:[640,640],img:0,vid:500,dur:[5,60],layout:'tiktok',limits:L(100,0,0,20),note:'Square is supported but uses less screen than vertical.'},
+ {id:'t-169',p:'tiktok',name:'In-Feed 16:9',w:1920,h:1080,min:[960,540],img:0,vid:500,dur:[5,60],layout:'tiktok',limits:L(100,0,0,20),note:'Landscape is supported but rarely recommended.'},
+ // SNAP
+ {id:'s-single',p:'snap',name:'Single Image / Video',w:1080,h:1920,min:[720,1280],img:5,vid:1024,dur:[3,180],layout:'snap',safe:{t:150,b:330,l:0,r:0},limits:L(0,34,0,25),
+  note:'Full-screen 9:16. Keep logos, key text and CTAs out of the top 150 px and bottom 330 px. Video needs sound. Headline up to 34 characters, brand name up to 25.',verify:'Snap\'s own pages list 720×1280 as a minimum and 1080×1920 as the canvas.'},
+ // GOOGLE
+ {id:'g-land',p:'google',group:'Responsive and Demand Gen (max 5 MB)',name:'Landscape 1.91:1',w:1200,h:628,min:[600,314],img:5,fmt:'JPG, PNG',layout:'native',safe:{t:63,b:63,l:120,r:120},limits:L(0,30,90,25),
+  note:'Used by responsive display, Performance Max and Demand Gen. Keep key content in the centre 80%. Headline 30, long headline 90, description 90, business name 25.'},
+ {id:'g-sq',p:'google',group:'Responsive and Demand Gen (max 5 MB)',name:'Square 1:1',w:1200,h:1200,min:[300,300],img:5,fmt:'JPG, PNG',layout:'native',safe:{t:120,b:120,l:120,r:120},limits:L(0,30,90,25),
+  note:'Required alongside landscape. Keep key content in the centre 80%.'},
+ {id:'g-45',p:'google',group:'Responsive and Demand Gen (max 5 MB)',name:'Portrait 4:5',w:960,h:1200,min:[480,600],img:5,fmt:'JPG, PNG',layout:'native',safe:{t:120,b:120,l:96,r:96},limits:L(0,30,90,25),
+  note:'Optional in Performance Max and Demand Gen.'},
+ {id:'g-916',p:'google',group:'Responsive and Demand Gen (max 5 MB)',name:'Vertical 9:16',w:1080,h:1920,min:[600,1067],img:5,fmt:'JPG, PNG',layout:'story',limits:L(0,40,90,25),
+  note:'Demand Gen, for YouTube Shorts. Safe zones follow the 9:16 video guidance, which Google publishes as templates.',verify:'No numeric safe zone drawn. Use the Google template.'},
+ banner(970,250),banner(970,90),banner(728,90),banner(468,60),banner(336,280),banner(300,250),banner(250,250),banner(300,600),banner(160,600),banner(120,600),banner(320,100),banner(320,50),
+ // BING
+ {id:'b-land',p:'bing',name:'Multimedia 1.91:1',w:1200,h:628,min:[703,368],img:5,fmt:'JPG, PNG',layout:'native',limits:L(0,30,90,25),
+  note:'Multimedia ads need at least one 1.91:1 and one 1:1 image, up to 15 images. Microsoft combines images, headlines and descriptions automatically.',verify:'Minimum size and file limit are not stated in the sources reviewed. Confirm in Microsoft Advertising.'},
+ {id:'b-sq',p:'bing',name:'Multimedia 1:1',w:1200,h:1200,min:[300,300],img:5,fmt:'JPG, PNG',layout:'native',limits:L(0,30,90,25),
+  note:'Also used for image extensions on text ads.',verify:'Confirm minimum size in Microsoft Advertising.'},
+ // PINTEREST
+ {id:'p-std',p:'pinterest',name:'Standard Pin 2:3',w:1000,h:1500,min:[600,900],img:20,vid:2048,dur:[4,900],fmt:'PNG, JPEG',layout:'pin',limits:L(0,100,500),
+  note:'Pinterest recommends 2:3 at 1000×1500. Taller than 2:3 can be cut off in feeds. Only the first 30–35 title characters tend to show in the feed.',verify:'Minimum size is not stated in the sources reviewed. Description limit is 500 per Pinterest, though some guides say 800.'},
+ {id:'p-sq',p:'pinterest',name:'Square 1:1',w:1000,h:1000,min:[600,600],img:20,vid:2048,dur:[4,900],fmt:'PNG, JPEG',layout:'pin',limits:L(0,100,500),
+  note:'Square works for images and video, and for carousel cards (2–5 cards, 1:1 or 2:3).',verify:'Minimum size is not stated in the sources reviewed.'},
+ {id:'p-916',p:'pinterest',name:'Video 9:16',w:1080,h:1920,min:[540,960],img:0,vid:2048,dur:[4,900],layout:'story',limits:L(0,100,500),
+  note:'Video ads accept ratios between 1:2 and 1.91:1. Pinterest suggests 1:1, 2:3, 4:5 or 9:16, and 6–15 seconds. Video file types are MP4, MOV and M4V, encoded H.264 or H.265.',verify:'No safe zone is published in the sources reviewed, so none is drawn.'},
+ // LINKEDIN
+ {id:'l-land',p:'linkedin',name:'Single image 1.91:1',w:1200,h:627,min:[640,336],img:5,fmt:'JPG, PNG, GIF',layout:'li',limits:L(150,70,70),
+  note:'Shows on desktop and mobile. Headline 70 characters and intro text 150 show without truncation. The description only appears in the LinkedIn Audience Network.',verify:'Minimum size is not stated in the sources reviewed. 1200×627 and 1200×628 are both quoted.'},
+ {id:'l-sq',p:'linkedin',name:'Single image 1:1',w:1200,h:1200,min:[400,400],img:5,fmt:'JPG, PNG, GIF',layout:'li',limits:L(150,70,70),
+  note:'Shows on desktop and mobile.',verify:'Minimum size is not stated in the sources reviewed.'},
+ {id:'l-45',p:'linkedin',name:'Single image 4:5',w:720,h:900,min:[360,450],img:5,fmt:'JPG, PNG, GIF',layout:'li',limits:L(150,70,70),
+  note:'LinkedIn recommends vertical for single image ads, but paid vertical assets serve on mobile only.',verify:'Minimum size is not stated in the sources reviewed.'},
+ {id:'l-vid',p:'linkedin',name:'Video 16:9',w:1920,h:1080,min:[640,360],img:0,vid:500,dur:[3,1800],fmt:'MP4',layout:'li',limits:L(150,70,0),
+  note:'MP4 between 75 KB and 500 MB, H.264. Intro text up to 150 characters, headline up to 70.',verify:'Length limits vary by format. Confirm in Campaign Manager.'},
+];
+
+const state={p:'meta',id:'m-feed45',view:'one',safe:true,fit:'cover',file:null,dev:'i11pm'};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cur=()=>PL.find(x=>x.id===state.id);
+const cpy=()=>({brand:$('#brand').value||'Brand name',primary:$('#primary').value,headline:$('#headline').value,description:$('#description').value,cta:$('#cta').value});
+
+/* ---------- controls ---------- */
+function drawPlatforms(){
+  $('#plats').innerHTML=PLATFORMS.map(p=>`<button data-p="${p.id}" aria-pressed="${p.id===state.p}">${p.name}</button>`).join('');
+  $('#plats').querySelectorAll('button').forEach(b=>b.onclick=()=>{state.p=b.dataset.p;state.id=PL.find(x=>x.p===state.p).id;all()});
+}
+function drawList(){
+  let last='',h='';
+  PL.filter(x=>x.p===state.p).forEach(x=>{
+    if(x.group&&x.group!==last){h+=`<div class="grp">${esc(x.group)}</div>`;}
+    last=x.group||'';
+    h+=`<button data-id="${x.id}" aria-pressed="${x.id===state.id}"><span>${esc(x.name)}</span><small>${x.w}×${x.h}</small></button>`;
+  });
+  $('#pllist').innerHTML=h;
+  $('#pllist').querySelectorAll('button').forEach(b=>b.onclick=()=>{state.id=b.dataset.id;all()});
+}
+
+/* ---------- canvas ---------- */
+function canvas(pl,opts={}){
+  const f=state.file, fit=state.fit;
+  let media='';
+  if(f&&f.kind==='image') media=`<img class="media" src="${f.url}" alt="Uploaded creative" style="object-fit:${fit}">`;
+  else if(f&&f.kind==='video') media=`<video class="media" src="${f.url}" muted loop autoplay playsinline style="object-fit:${fit}"></video>`;
+  else media=`<div class="ph"><b>${pl.w} × ${pl.h}</b><i>${(pl.w/pl.h).toFixed(2)}:1 placeholder</i></div>`;
+  let sz='';
+  if(state.safe&&pl.safe&&(pl.safe.t||pl.safe.b||pl.safe.l||pl.safe.r)){
+    const s=pl.safe,pc=(v,t)=>(v/t*100).toFixed(2)+'%';
+    sz='<div class="sz">'+
+      (s.t?`<div class="shade t" style="height:${pc(s.t,pl.h)}"></div>`:'')+
+      (s.b?`<div class="shade b" style="height:${pc(s.b,pl.h)}"></div>`:'')+
+      (s.l?`<div class="shade l" style="width:${pc(s.l,pl.w)};top:${pc(s.t||0,pl.h)};bottom:${pc(s.b||0,pl.h)}"></div>`:'')+
+      (s.r?`<div class="shade r" style="width:${pc(s.r,pl.w)};top:${pc(s.t||0,pl.h)};bottom:${pc(s.b||0,pl.h)}"></div>`:'')+
+      (opts.mini?'':(s.t?`<span class="tag" style="top:1cqw">${s.t}px</span>`:'')+(s.b?`<span class="tag" style="bottom:1cqw">${s.b}px</span>`:''))+
+      '</div>';
+  }
+  return {media,sz,ov:opts.ov||''};
+}
+const cvHTML=(pl,opts)=>{const c=canvas(pl,opts);return `<div class="cv" style="aspect-ratio:${pl.w}/${pl.h}${opts&&opts.style?';'+opts.style:''}">${c.media}${c.ov}${c.sz}</div>`};
+
+/* Screen sizes are CSS points / dp, approximate. iPhone 11 Pro Max is 414×896 pt (6.5in, 1242×2688 px). */
+const DEVICES={
+  i11pm:{name:'iPhone 11 Pro Max',w:414,h:896,r:40,cut:'notch'},
+  i15p:{name:'iPhone 15 Pro',w:393,h:852,r:44,cut:'island'},
+  i13m:{name:'iPhone 13 mini (small)',w:375,h:812,r:38,cut:'notch'},
+  ise:{name:'iPhone SE (small)',w:375,h:667,r:4,cut:'home'},
+  s23:{name:'Samsung Galaxy S23',w:360,h:780,r:30,cut:'punch'},
+  px8:{name:'Google Pixel 8',w:412,h:915,r:34,cut:'punch'}
+};
+const FULL=['story','reel','tiktok','snap'];
+function phone(inner,full){
+  const d=DEVICES[state.dev],W=Math.round(d.w*0.725),home=d.cut==='home';
+  return `<div class="iph" style="width:${W+18}px;border-radius:${d.r+8}px;padding:${home?'44px 9px 56px':'9px'}">
+    <div class="scr c-${d.cut}${full?' dk':''}" style="aspect-ratio:${d.w}/${d.h};border-radius:${d.r}px"><div class="notch"></div>
+    <div class="sb"><b>9:41</b><span class="sbi"><i></i><i></i><i></i></span></div>
+    <div class="pc${full?' full':''}">${inner}</div><div class="hb"></div></div>${home?'<div class="hbtn"></div>':''}</div>`;
+}
+function mock(pl){
+  const inner=mockInner(pl);
+  return pl.layout==='banner'?inner:phone(inner,FULL.includes(pl.layout));
+}
+function mockInner(pl){
+  const c=cpy();
+  const text=`<div class="f-text">${esc(c.primary)}</div>`;
+  switch(pl.layout){
+    case 'feed':
+      return `<div class="dev feed"><div class="f-head"><div class="av"></div><div><b>${esc(c.brand)}</b><small>Sponsored</small></div></div>${text}${cvHTML(pl)}
+        <div class="f-foot"><div><small>yourbrand.com</small><b>${esc(c.headline)}</b><small>${esc(c.description)}</small></div><button class="cta">${esc(c.cta)}</button></div></div>`;
+    case 'story':
+      return `<div class="dev full">${cvHTML(pl,{ov:`<div class="ov"><div class="top"><div class="prog"><i></i></div><div class="who"><div class="av"></div><div>${esc(c.brand)}<small>Sponsored</small></div></div></div>
+        <div class="bot"><span class="pill">${esc(c.cta)}</span></div></div>`})}</div>`;
+    case 'reel':
+      return `<div class="dev full">${cvHTML(pl,{ov:`<div class="ov"><div class="side"><i></i><i></i><i></i></div><div class="bot"><div class="who"><div class="av"></div><div>${esc(c.brand)}<small>Sponsored</small></div></div>
+        <div class="cap">${esc(c.primary.slice(0,72))}${c.primary.length>72?'… more':''}</div><div class="bar">${esc(c.cta)}</div></div></div>`})}</div>`;
+    case 'tiktok':{
+      const wide=pl.w>=pl.h;
+      const ov=`<div class="ov"><div class="side"><i></i><i></i><i></i><i></i></div><div class="bot"><b>@${esc(c.brand.toLowerCase().replace(/\s+/g,''))} · Sponsored</b><div class="cap">${esc(c.primary)}</div><div class="bar">${esc(c.cta)}</div></div></div>`;
+      return `<div class="dev ${wide?'bare':'full'}" ${wide?'style="width:340px"':''}>${cvHTML(pl,{ov})}</div>`;}
+    case 'snap':
+      return `<div class="dev full">${cvHTML(pl,{ov:`<div class="ov"><div class="top"><div class="who"><div class="av"></div><div>${esc(c.brand)}<small>Ad</small></div></div></div>
+        <div class="bot"><b style="text-align:center">${esc(c.headline)}</b><span class="pill">${esc(c.cta)}</span></div></div>`})}</div>`;
+    case 'pin':
+      return `<div class="dev feed"><div style="padding:8px">${cvHTML(pl,{style:'border-radius:16px'})}<div class="nat" style="padding:8px 2px"><b style="color:#111">${esc(c.headline)}</b><small>Promoted by ${esc(c.brand)}</small></div></div></div>`;
+    case 'li':
+      return `<div class="dev feed"><div class="f-head"><div class="av" style="border-radius:4px"></div><div><b>${esc(c.brand)}</b><small>Promoted</small></div></div>${text}${cvHTML(pl)}
+        <div class="f-foot"><div><b>${esc(c.headline)}</b><small>yourbrand.com</small></div><button class="cta">${esc(c.cta)}</button></div></div>`;
+    case 'native':{
+      const w=pl.w>pl.h?340:pl.w===pl.h?300:260;
+      const bing=pl.p==='bing';
+      return `<div class="dev card" style="width:${w}px"><span class="adbadge">Ad</span>${cvHTML(pl)}<div class="nat">${bing?'<span class="url">Ad · yourbrand.com</span>':''}<b>${esc(c.headline)}</b><small>${esc(c.description)}</small><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><small>${esc(c.brand)}</small><button class="cta">${esc(c.cta)}</button></div></div></div>`;}
+    case 'banner':{
+      const w=Math.min(pl.w,520);
+      return `<div class="dev bare" style="width:${w}px;position:relative"><span class="adbadge">Ad</span>${cvHTML(pl)}</div>`;}
+  }
+}
+function drawStage(){
+  const pl=cur();
+  $('#stagetitle').textContent=state.view==='one'?`${PLATFORMS.find(p=>p.id===pl.p).name} · ${pl.name} · ${pl.w}×${pl.h}`:`${PLATFORMS.find(p=>p.id===state.p).name} · all sizes`;
+  if(state.view==='one'){$('#stage').innerHTML=mock(pl);return;}
+  const set=PL.filter(x=>x.p===state.p);
+  $('#stage').innerHTML='<div class="grid">'+set.map(x=>`<figure>${cvHTML(x,{mini:true})}<figcaption>${esc(x.name)}<br>${x.w}×${x.h}</figcaption></figure>`).join('')+'</div>';
+}
+
+/* ---------- ledger ---------- */
+const kb=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.round(n/1024)+' KB';
+function drawSpec(){
+  const pl=cur(),r=[];
+  r.push(['Canvas',`${pl.w}×${pl.h}`],['Ratio',(pl.w/pl.h).toFixed(3)+':1'],['Minimum',`${pl.min[0]}×${pl.min[1]}`]);
+  if(pl.img)r.push(['Image max',pl.img<1?Math.round(pl.img*1024)+' KB':pl.img+' MB']);
+  if(pl.vid)r.push(['Video max',pl.vid>=1024?(pl.vid/1024)+' GB':pl.vid+' MB'],['Duration',`${pl.dur[0]}–${pl.dur[1]} s`]);
+  else if(pl.layout!=='banner'&&pl.p!=='tiktok')r.push(['Video','Not in this placement']);
+  if(pl.fmt)r.push(['Formats',pl.fmt]);
+  if(pl.safe&&(pl.safe.t||pl.safe.b||pl.safe.l||pl.safe.r)){const s=pl.safe;r.push(['Safe zone',`T${s.t} B${s.b} L${s.l} R${s.r} px`]);}
+  const lm=pl.limits;if(lm){const a=[];if(lm.primary)a.push(`primary ${lm.primary}`);if(lm.headline)a.push(`headline ${lm.headline}`);if(lm.description)a.push(`desc ${lm.description}`);if(lm.brand)a.push(`brand ${lm.brand}`);if(a.length)r.push(['Text',a.join(' · ')]);}
+  $('#spec').innerHTML=r.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+  $('#pnote').innerHTML=esc(pl.note||'')+(pl.verify?` <span class="verify">${esc(pl.verify)}</span>`:'');
+}
+const R=(s,t,d)=>({s,t,d});
+function runChecks(){
+  const pl=cur(),f=state.file;
+  if(!f)return [R('warn','No file loaded','Upload a creative to check it against this placement.')];
+  const o=[],tr=pl.w/pl.h,r=f.w/f.h,dr=Math.abs(r-tr)/tr;
+  o.push(dr<=0.01?R('pass','Aspect ratio',`${r.toFixed(3)}:1 matches ${tr.toFixed(3)}:1.`)
+    :dr<=0.03?R('warn','Aspect ratio',`${r.toFixed(3)}:1 is within 3% of ${tr.toFixed(3)}:1. A few pixels may crop.`)
+    :R('fail','Aspect ratio',`${r.toFixed(3)}:1 does not match ${tr.toFixed(3)}:1. The platform will crop or letterbox it.`));
+  if(f.w<pl.min[0]||f.h<pl.min[1])o.push(R('fail','Resolution',`${f.w}×${f.h} is under the ${pl.min[0]}×${pl.min[1]} minimum.`));
+  else if(f.w<pl.w||f.h<pl.h)o.push(R('warn','Resolution',`${f.w}×${f.h} meets the minimum but is under the ${pl.w}×${pl.h} recommendation. It will be upscaled.`));
+  else o.push(R('pass','Resolution',`${f.w}×${f.h} meets the ${pl.w}×${pl.h} recommendation.`));
+  const max=f.kind==='image'?pl.img:pl.vid;
+  if(f.kind==='video'&&!pl.vid)o.push(R('fail','Format','This placement takes images only.'));
+  else if(f.kind==='image'&&!pl.img)o.push(R('fail','Format','This placement takes video only.'));
+  else{const lim=max*1048576;o.push(f.size>lim?R('fail','File size',`${kb(f.size)} is over the ${max<1?Math.round(max*1024)+' KB':max>=1024?(max/1024)+' GB':max+' MB'} limit.`):f.size>lim*.85?R('warn','File size',`${kb(f.size)} is close to the limit.`):R('pass','File size',`${kb(f.size)} is within the limit.`));}
+  if(f.kind==='video'&&pl.dur&&f.dur){o.push(f.dur<pl.dur[0]||f.dur>pl.dur[1]?R('fail','Duration',`${f.dur.toFixed(1)} s is outside ${pl.dur[0]}–${pl.dur[1]} s.`):R('pass','Duration',`${f.dur.toFixed(1)} s is within ${pl.dur[0]}–${pl.dur[1]} s.`));}
+  if(pl.fmt&&f.kind==='image'){const ext=(f.name.split('.').pop()||'').toLowerCase();const okx=pl.fmt.toLowerCase().includes(ext==='jpeg'?'jpg':ext);o.push(okx?R('pass','File type',`.${ext} is accepted.`):R('fail','File type',`.${ext} is not accepted. Use ${pl.fmt}.`));}
+  if(f.kind==='video'&&pl.p==='snap')o.push(R('warn','Audio','Snap video ads need sound. This tool cannot read the audio track.'));
+  const lm=pl.limits;
+  if(lm){[['primary','Primary text'],['headline','Headline'],['description','Description'],['brand','Brand name']].forEach(([k,n])=>{
+    if(!lm[k])return;const v=k==='brand'?cpy().brand:cpy()[k];
+    if(v.length>lm[k])o.push(R('fail',n,`${v.length} characters, limit ${lm[k]}.`));});}
+  return o;
+}
+function drawChecks(){
+  const rs=runChecks();
+  if(!state.file){$('#score').textContent='–';$('#scoreLbl').textContent='Upload a creative to run checks';}
+  else{const p=rs.filter(x=>x.s==='pass').length,f=rs.filter(x=>x.s==='fail').length;
+    $('#score').textContent=`${p}/${rs.length}`;$('#scoreLbl').textContent=f?`checks passed, ${f} to fix`:'checks passed';}
+  $('#checks').innerHTML=rs.map(c=>`<li class="${c.s}"><span class="dot"></span><div><b>${esc(c.t)}</b><span>${esc(c.d)}</span></div></li>`).join('');
+}
+function drawCounts(){
+  const lm=cur().limits||{},c=cpy();
+  document.querySelectorAll('.count').forEach(el=>{
+    const k=el.dataset.for,lim=lm[k],n=c[k].length;
+    el.textContent=lim?`${n} / ${lim}`:`${n}`;el.classList.toggle('over',!!lim&&n>lim);
+  });
+}
+
+/* ---------- file ---------- */
+function load(file){
+  if(!file)return;
+  if(state.file)URL.revokeObjectURL(state.file.url);
+  const url=URL.createObjectURL(file),kind=file.type.startsWith('video')?'video':'image';
+  const done=(w,h,dur)=>{state.file={url,kind,name:file.name,size:file.size,w,h,dur};
+    $('#fileinfo').textContent=`${file.name} · ${w}×${h}${dur?' · '+dur.toFixed(1)+' s':''} · ${kb(file.size)}`;all();};
+  if(kind==='image'){const i=new Image();i.onload=()=>done(i.naturalWidth,i.naturalHeight);i.onerror=()=>{$('#fileinfo').textContent='That image could not be read.'};i.src=url;}
+  else{const v=document.createElement('video');v.preload='metadata';v.onloadedmetadata=()=>done(v.videoWidth,v.videoHeight,v.duration);v.onerror=()=>{$('#fileinfo').textContent='That video could not be read. Try MP4 (H.264).'};v.src=url;}
+}
+const drop=$('#drop'),inp=$('#file');
+drop.onclick=()=>inp.click();
+drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inp.click();}};
+inp.onchange=()=>load(inp.files[0]);
+['dragover','dragenter'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>load(e.dataTransfer.files[0]));
+
+/* ---------- wiring ---------- */
+function all(){drawPlatforms();drawList();drawStage();drawSpec();drawChecks();drawCounts();}
+['brand','primary','headline','description','cta'].forEach(id=>$('#'+id).addEventListener('input',()=>{drawStage();drawChecks();drawCounts();}));
+$('#safe').onchange=e=>{state.safe=e.target.checked;drawStage();};
+$('#fit').onchange=e=>{state.fit=e.target.value;drawStage();};
+$('#dev').innerHTML=Object.entries(DEVICES).map(([k,d])=>`<option value="${k}">${d.name}</option>`).join('');
+$('#dev').onchange=e=>{state.dev=e.target.value;drawStage();};
+const root=document.documentElement,tb=$('#theme');
+function setTheme(t){root.setAttribute('data-theme',t);tb.textContent=t==='dark'?'Light mode':'Dark mode';tb.setAttribute('aria-pressed',String(t==='dark'));try{localStorage.setItem('adb-theme',t)}catch(e){}}
+let savedTheme=null;try{savedTheme=localStorage.getItem('adb-theme')}catch(e){}
+setTheme(savedTheme||root.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
+tb.onclick=()=>setTheme(root.getAttribute('data-theme')==='dark'?'light':'dark');
+$('#vOne').onclick=()=>{state.view='one';$('#vOne').setAttribute('aria-pressed','true');$('#vAll').setAttribute('aria-pressed','false');drawStage();};
+$('#vAll').onclick=()=>{state.view='all';$('#vAll').setAttribute('aria-pressed','true');$('#vOne').setAttribute('aria-pressed','false');drawStage();};
+all();
+</script>
+</body>
+</html>

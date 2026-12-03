@@ -1,0 +1,26 @@
+{
+  "name": "ad-preview-bench",
+  "productName": "Ad Preview Bench",
+  "version": "1.0.0",
+  "description": "Preview ad creatives across Meta, TikTok, Snapchat, Google, Bing, Pinterest and LinkedIn.",
+  "main": "main.js",
+  "author": "You",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.example.adpreviewbench",
+    "productName": "Ad Preview Bench",
+    "files": ["main.js", "preload.js", "index.html", "icon.png", "fonts/**/*"],
+    "directories": { "buildResources": "build" },
+    "mac": { "icon": "build/icon.icns", "category": "public.app-category.graphics-design", "target": ["dmg"] },
+    "win": { "icon": "build/icon.ico", "target": ["nsis"] },
+    "linux": { "icon": "build/icon.png", "target": ["AppImage"], "category": "Graphics" }
+  }
+}
